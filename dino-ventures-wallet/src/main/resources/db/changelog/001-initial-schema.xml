@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="001-create-users-table" author="dinoventures">
+        <createTable tableName="users">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="002-create-asset-types-table" author="dinoventures">
+        <createTable tableName="asset_types">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="varchar(255)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="created_at" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="003-create-wallets-table" author="dinoventures">
+        <createTable tableName="wallets">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="uuid">
+                <constraints nullable="true"/>
+            </column>
+            <column name="asset_type_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addForeignKeyConstraint
+                baseTableName="wallets"
+                baseColumnNames="user_id"
+                constraintName="fk_wallet_user"
+                referencedTableName="users"
+                referencedColumnNames="id"
+                onDelete="SET NULL"/>
+
+        <addForeignKeyConstraint
+                baseTableName="wallets"
+                baseColumnNames="asset_type_id"
+                constraintName="fk_wallet_asset_type"
+                referencedTableName="asset_types"
+                referencedColumnNames="id"/>
+
+        <createIndex tableName="wallets" indexName="idx_wallet_user_id">
+            <column name="user_id"/>
+        </createIndex>
+
+        <createIndex tableName="wallets" indexName="idx_wallet_asset_type_id">
+            <column name="asset_type_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="004-create-transactions-table" author="dinoventures">
+        <createTable tableName="transactions">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="type" type="varchar(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="idempotency_key" type="varchar(255)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="status" type="varchar(50)" defaultValue="PENDING">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <createIndex tableName="transactions" indexName="idx_transaction_idempotency_key" unique="true">
+            <column name="idempotency_key"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="005-create-ledger-entries-table" author="dinoventures">
+        <createTable tableName="ledger_entries">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="transaction_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="wallet_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="varchar(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addForeignKeyConstraint
+                baseTableName="ledger_entries"
+                baseColumnNames="transaction_id"
+                constraintName="fk_ledger_transaction"
+                referencedTableName="transactions"
+                referencedColumnNames="id"/>
+
+        <addForeignKeyConstraint
+                baseTableName="ledger_entries"
+                baseColumnNames="wallet_id"
+                constraintName="fk_ledger_wallet"
+                referencedTableName="wallets"
+                referencedColumnNames="id"/>
+
+        <createIndex tableName="ledger_entries" indexName="idx_ledger_wallet_id">
+            <column name="wallet_id"/>
+        </createIndex>
+
+        <createIndex tableName="ledger_entries" indexName="idx_ledger_transaction_id">
+            <column name="transaction_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

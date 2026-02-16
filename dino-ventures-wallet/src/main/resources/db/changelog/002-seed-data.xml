@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="006-seed-asset-types" author="dinoventures">
+        <insert tableName="asset_types">
+            <column name="id" valueComputed="gen_random_uuid()"/>
+            <column name="name" value="Gold Coins"/>
+        </insert>
+        <insert tableName="asset_types">
+            <column name="id" valueComputed="gen_random_uuid()"/>
+            <column name="name" value="Diamonds"/>
+        </insert>
+        <insert tableName="asset_types">
+            <column name="id" valueComputed="gen_random_uuid()"/>
+            <column name="name" value="Loyalty Points"/>
+        </insert>
+    </changeSet>
+
+    <changeSet id="007-seed-system-wallets" author="dinoventures" context="!test">
+        <sql>
+            -- Treasury Wallets
+            INSERT INTO wallets (id, user_id, asset_type_id)
+            VALUES (gen_random_uuid(), NULL, (SELECT id FROM asset_types WHERE name = 'Gold Coins'));
+            
+            INSERT INTO wallets (id, user_id, asset_type_id)
+            VALUES (gen_random_uuid(), NULL, (SELECT id FROM asset_types WHERE name = 'Diamonds'));
+            
+            INSERT INTO wallets (id, user_id, asset_type_id)
+            VALUES (gen_random_uuid(), NULL, (SELECT id FROM asset_types WHERE name = 'Loyalty Points'));
+            
+            -- Bonus Pool Wallets
+            INSERT INTO wallets (id, user_id, asset_type_id)
+            VALUES (gen_random_uuid(), NULL, (SELECT id FROM asset_types WHERE name = 'Gold Coins'));
+            
+            INSERT INTO wallets (id, user_id, asset_type_id)
+            VALUES (gen_random_uuid(), NULL, (SELECT id FROM asset_types WHERE name = 'Diamonds'));
+            
+            INSERT INTO wallets (id, user_id, asset_type_id)
+            VALUES (gen_random_uuid(), NULL, (SELECT id FROM asset_types WHERE name = 'Loyalty Points'));
+            
+            -- Revenue Wallets
+            INSERT INTO wallets (id, user_id, asset_type_id)
+            VALUES (gen_random_uuid(), NULL, (SELECT id FROM asset_types WHERE name = 'Gold Coins'));
+            
+            INSERT INTO wallets (id, user_id, asset_type_id)
+            VALUES (gen_random_uuid(), NULL, (SELECT id FROM asset_types WHERE name = 'Diamonds'));
+            
+            INSERT INTO wallets (id, user_id, asset_type_id)
+            VALUES (gen_random_uuid(), NULL, (SELECT id FROM asset_types WHERE name = 'Loyalty Points'));
+        </sql>
+    </changeSet>
+
+    <changeSet id="008-seed-test-users" author="dinoventures" context="!test">
+        <insert tableName="users">
+            <column name="id" valueComputed="gen_random_uuid()"/>
+            <column name="name" value="User A"/>
+        </insert>
+        <insert tableName="users">
+            <column name="id" valueComputed="gen_random_uuid()"/>
+            <column name="name" value="User B"/>
+        </insert>
+    </changeSet>
+
+    <changeSet id="009-seed-user-wallets" author="dinoventures" context="!test">
+        <sql>
+            -- User A Wallets
+            INSERT INTO wallets (id, user_id, asset_type_id)
+            SELECT gen_random_uuid(), u.id, at.id
+            FROM users u, asset_types at
+            WHERE u.name = 'User A';
+            
+            -- User B Wallets
+            INSERT INTO wallets (id, user_id, asset_type_id)
+            SELECT gen_random_uuid(), u.id, at.id
+            FROM users u, asset_types at
+            WHERE u.name = 'User B';
+        </sql>
+    </changeSet>
+
+    <changeSet id="010-fund-system-wallets" author="dinoventures" context="!test">
+        <sql>
+            -- Treasury Gold Coins: 1,000,000
+            WITH treasury_wallet AS (
+                SELECT w.id as wallet_id
+                FROM wallets w
+                JOIN asset_types at ON w.asset_type_id = at.id
+                WHERE w.user_id IS NULL AND at.name = 'Gold Coins'
+                ORDER BY w.created_at
+                LIMIT 1
+            ),
+            new_tx AS (
+                INSERT INTO transactions (id, type, idempotency_key, status)
+                VALUES (gen_random_uuid(), 'TOPUP', 'seed-treasury-gold', 'SUCCESS')
+                RETURNING id
+            )
+            INSERT INTO ledger_entries (id, transaction_id, wallet_id, type, amount)
+            SELECT gen_random_uuid(), new_tx.id, treasury_wallet.wallet_id, 'CREDIT', 1000000
+            FROM new_tx, treasury_wallet;
+
+            -- Bonus Pool Gold Coins: 100,000
+            WITH bonus_wallet AS (
+                SELECT w.id as wallet_id
+                FROM wallets w
+                JOIN asset_types at ON w.asset_type_id = at.id
+                WHERE w.user_id IS NULL AND at.name = 'Gold Coins'
+                ORDER BY w.created_at
+                OFFSET 1 LIMIT 1
+            ),
+            new_tx AS (
+                INSERT INTO transactions (id, type, idempotency_key, status)
+                VALUES (gen_random_uuid(), 'TOPUP', 'seed-bonus-gold', 'SUCCESS')
+                RETURNING id
+            )
+            INSERT INTO ledger_entries (id, transaction_id, wallet_id, type, amount)
+            SELECT gen_random_uuid(), new_tx.id, bonus_wallet.wallet_id, 'CREDIT', 100000
+            FROM new_tx, bonus_wallet;
+
+            -- User A initial balance: 100 Gold Coins
+            WITH treasury_wallet AS (
+                SELECT w.id as wallet_id
+                FROM wallets w
+                JOIN asset_types at ON w.asset_type_id = at.id
+                WHERE w.user_id IS NULL AND at.name = 'Gold Coins'
+                ORDER BY w.created_at
+                LIMIT 1
+            ),
+            user_wallet AS (
+                SELECT w.id as wallet_id
+                FROM wallets w
+                JOIN asset_types at ON w.asset_type_id = at.id
+                JOIN users u ON w.user_id = u.id
+                WHERE u.name = 'User A' AND at.name = 'Gold Coins'
+            ),
+            new_tx AS (
+                INSERT INTO transactions (id, type, idempotency_key, status)
+                VALUES (gen_random_uuid(), 'TOPUP', 'seed-user-a-gold', 'SUCCESS')
+                RETURNING id
+            )
+            INSERT INTO ledger_entries (id, transaction_id, wallet_id, type, amount)
+            SELECT gen_random_uuid(), new_tx.id, wallet_id, entry_type, entry_amount
+            FROM new_tx,
+            (
+                SELECT treasury_wallet.wallet_id, 'DEBIT' as entry_type, 100::bigint as entry_amount FROM treasury_wallet
+                UNION ALL
+                SELECT user_wallet.wallet_id, 'CREDIT' as entry_type, 100::bigint as entry_amount FROM user_wallet
+            ) entries;
+
+            -- User B initial balance: 50 Gold Coins
+            WITH treasury_wallet AS (
+                SELECT w.id as wallet_id
+                FROM wallets w
+                JOIN asset_types at ON w.asset_type_id = at.id
+                WHERE w.user_id IS NULL AND at.name = 'Gold Coins'
+                ORDER BY w.created_at
+                LIMIT 1
+            ),
+            user_wallet AS (
+                SELECT w.id as wallet_id
+                FROM wallets w
+                JOIN asset_types at ON w.asset_type_id = at.id
+                JOIN users u ON w.user_id = u.id
+                WHERE u.name = 'User B' AND at.name = 'Gold Coins'
+            ),
+            new_tx AS (
+                INSERT INTO transactions (id, type, idempotency_key, status)
+                VALUES (gen_random_uuid(), 'TOPUP', 'seed-user-b-gold', 'SUCCESS')
+                RETURNING id
+            )
+            INSERT INTO ledger_entries (id, transaction_id, wallet_id, type, amount)
+            SELECT gen_random_uuid(), new_tx.id, wallet_id, entry_type, entry_amount
+            FROM new_tx,
+            (
+                SELECT treasury_wallet.wallet_id, 'DEBIT' as entry_type, 50::bigint as entry_amount FROM treasury_wallet
+                UNION ALL
+                SELECT user_wallet.wallet_id, 'CREDIT' as entry_type, 50::bigint as entry_amount FROM user_wallet
+            ) entries;
+        </sql>
+    </changeSet>
+</databaseChangeLog>
